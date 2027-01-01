@@ -20,6 +20,9 @@
   <ItemGroup>
     <Resource Include="Assets\wamp.ico" />
     <Resource Include="Assets\wamp.png" />
+    <Compile Remove="tests\**" />
+    <Page Remove="tests\**" />
+    <None Remove="tests\**" />
   </ItemGroup>
 
 </Project>

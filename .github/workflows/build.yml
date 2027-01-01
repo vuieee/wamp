@@ -23,11 +23,16 @@ jobs:
         with:
           dotnet-version: "9.0.x"
 
-      - name: Restore dependencies
-        run: dotnet restore wamp.csproj -r win-x64
+      - name: Restore app and QA suite
+        run: |
+          dotnet restore wamp.csproj -r win-x64
+          dotnet restore tests/wamp.QA/wamp.QA.csproj
 
-      - name: Build Release
-        run: dotnet build wamp.csproj -c Release --no-restore
+      - name: Build Release (warnings as errors)
+        run: dotnet build wamp.csproj -c Release -p:TreatWarningsAsErrors=true --no-restore
+
+      - name: Run automated QA gate
+        run: dotnet run --project tests/wamp.QA/wamp.QA.csproj -c Release --no-restore
 
       - name: Publish win-x64 release artifact
         run: dotnet publish wamp.csproj -c Release -r win-x64 --self-contained false -o publish/wamp-win-x64
