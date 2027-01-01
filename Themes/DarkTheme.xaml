@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Window & Acrylic Backdrop Tints -->
+    <SolidColorBrush x:Key="WindowAcrylicTintBrush" Color="#B8101012" />
+    <SolidColorBrush x:Key="WindowOpaqueBgBrush" Color="#FF111113" />
+
+    <!-- Frame & Dividers -->
+    <SolidColorBrush x:Key="FrameLineBrush" Color="#78D4D4D8" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#33FFFFFF" />
+
+    <!-- Typography -->
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFF2F2F5" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF9A9AA4" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#FF70707A" />
+
+    <!-- Buttons & Interactive Controls -->
+    <SolidColorBrush x:Key="ButtonBgBrush" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="ButtonHoverBgBrush" Color="#2CFFFFFF" />
+    <SolidColorBrush x:Key="ButtonPressedBgBrush" Color="#3DFFFFFF" />
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="ButtonActiveBgBrush" Color="#E6FFFFFF" />
+    <SolidColorBrush x:Key="ButtonActiveFgBrush" Color="#FF111113" />
+
+    <SolidColorBrush x:Key="PlayButtonBgBrush" Color="#22FFFFFF" />
+    <SolidColorBrush x:Key="PlayButtonHoverBgBrush" Color="#36FFFFFF" />
+    <SolidColorBrush x:Key="PlayButtonPressedBgBrush" Color="#48FFFFFF" />
+    <SolidColorBrush x:Key="PlayButtonBorderBrush" Color="#70FFFFFF" />
+
+    <SolidColorBrush x:Key="CaptionHoverBrush" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="CaptionCloseHoverBrush" Color="#CCDC2626" />
+
+    <!-- Settings Cards & Lists -->
+    <SolidColorBrush x:Key="CardBgBrush" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="CardHoverBgBrush" Color="#1CFFFFFF" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#20FFFFFF" />
+    <SolidColorBrush x:Key="PopupBgBrush" Color="#F218181C" />
+    <SolidColorBrush x:Key="PopupBorderBrush" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="ListRowSelectedBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="ListRowHoverBrush" Color="#14FFFFFF" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" Color="#40FFFFFF" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#66FFFFFF" />
+
+    <!-- Seek Slider -->
+    <SolidColorBrush x:Key="SeekTrackBrush" Color="#3DFFFFFF" />
+    <SolidColorBrush x:Key="SeekFillBrush" Color="#FFE4E4E8" />
+    <SolidColorBrush x:Key="SeekThumbBrush" Color="#FFF7F7FA" />
+    <SolidColorBrush x:Key="SeekThumbBorderBrush" Color="#66000000" />
+
+    <!-- Volume Meter -->
+    <SolidColorBrush x:Key="VolumeActiveBrush" Color="#FFE8E8ED" />
+    <SolidColorBrush x:Key="VolumeInactiveBrush" Color="#33FFFFFF" />
+
+    <!-- Fluent Toggle Switch (Consistent Monochrome Palette) -->
+    <SolidColorBrush x:Key="ToggleOnTrackBrush" Color="#FFE6E6EC" />
+    <SolidColorBrush x:Key="ToggleOnBorderBrush" Color="#FFE6E6EC" />
+    <SolidColorBrush x:Key="ToggleOnThumbBrush" Color="#FF111114" />
+    <SolidColorBrush x:Key="ToggleOffTrackBrush" Color="#12FFFFFF" />
+    <SolidColorBrush x:Key="ToggleOffBorderBrush" Color="#66FFFFFF" />
+    <SolidColorBrush x:Key="ToggleOffThumbBrush" Color="#FFC8C8D0" />
+
+    <!-- Spectrum Visualizer Colors -->
+    <Color x:Key="SpectrumTopColor">#FFFBFBFF</Color>
+    <Color x:Key="SpectrumBottomColor">#66A0A0AA</Color>
+    <Color x:Key="SpectrumGhostColor">#26FFFFFF</Color>
+
+</ResourceDictionary>
