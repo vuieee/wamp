@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
+using System.Windows.Media;
 using Wamp.Controls;
 using Wamp.Models;
 using Wamp.Services;
@@ -276,6 +277,27 @@ internal static class Program
         _ = new FramedChromeBorder();
         _ = new SpectrumVisualizer();
         _ = new VolumeBarControl();
+
+        var seek = new SeekBarControl { Progress = 1.5 };
+        Assert(seek.Progress == 1.0, $"Expected SeekBarControl.Progress clamped to 1.0, got {seek.Progress}");
+        seek.Progress = -0.5;
+        Assert(seek.Progress == 0.0, $"Expected SeekBarControl.Progress clamped to 0.0, got {seek.Progress}");
+
+        var fading = new FadingTextBlock
+        {
+            Text = "01. A Very Long Track Name That Should Fade Smoothly Instead Of Ellipsis.flac",
+            FontSize = 14
+        };
+        fading.Measure(new Size(120, 30));
+        fading.Arrange(new Rect(0, 0, 120, 30));
+        var mask = fading.OpacityMask as LinearGradientBrush;
+        Assert(mask is not null, "Expected FadingTextBlock to apply gradient OpacityMask when overflowing");
+        Assert(mask!.MappingMode == BrushMappingMode.Absolute, "Expected Absolute MappingMode so fade sits at visible edge");
+        Assert(Math.Abs(mask.EndPoint.X - 120.0) < 0.01, $"Expected mask EndPoint.X=120, got {mask.EndPoint.X}");
+
+        fading.Measure(new Size(1600, 30));
+        fading.Arrange(new Rect(0, 0, 1600, 30));
+        Assert(fading.OpacityMask is null, "Expected FadingTextBlock to clear OpacityMask when text fits");
 
         var toggle = new FluentToggleSwitch();
         Assert(toggle.ApplyTemplate(), "FluentToggleSwitch.ApplyTemplate() returned false");

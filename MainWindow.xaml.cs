@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using Wamp.Models;
@@ -37,7 +38,6 @@ public partial class MainWindow : Window
     private TrackItem? _currentTrack;
     private string _activeLibraryFolder = string.Empty;
     private bool _isDraggingSeek;
-    private bool _suppressSeekValueChanged;
     private bool _isRenderingHooked;
     private TimeSpan _lastPositionUpdate;
     private TimeSpan _seekCooldownUntil;
@@ -306,11 +306,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            // Display clean compact path while keeping full path in tooltip.
-            string normalized = path.Replace('\\', '/');
-            FolderPathText.Text = normalized.Length > 48
-                ? "…/" + string.Join('/', normalized.Split('/', StringSplitOptions.RemoveEmptyEntries).TakeLast(2))
-                : normalized;
+            FolderPathText.Text = path.Replace('\\', '/');
             FolderPathText.ToolTip = path;
         }
 
@@ -436,7 +432,19 @@ public partial class MainWindow : Window
                 var dropEase = new CubicEase { EasingMode = EasingMode.EaseOut };
                 TracklistHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = dropEase });
                 TracklistShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-20, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = dropEase });
-                VisualizerHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.08, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+
+                if (VisualizerHost.Effect is not BlurEffect blur)
+                {
+                    blur = new BlurEffect
+                    {
+                        Radius = 0,
+                        KernelType = KernelType.Gaussian,
+                        RenderingBias = RenderingBias.Performance
+                    };
+                    VisualizerHost.Effect = blur;
+                }
+                blur.BeginAnimation(BlurEffect.RadiusProperty, new DoubleAnimation(blur.Radius, 16.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = dropEase });
+                VisualizerHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.45, TimeSpan.FromMilliseconds(240)) { EasingFunction = dropEase });
             }
             else
             {
@@ -448,7 +456,17 @@ public partial class MainWindow : Window
                 };
                 TracklistHost.BeginAnimation(OpacityProperty, hideList);
                 TracklistShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -14, TimeSpan.FromMilliseconds(150)) { EasingFunction = closeEase });
-                VisualizerHost.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+
+                if (VisualizerHost.Effect is BlurEffect blur)
+                {
+                    var unblur = new DoubleAnimation(blur.Radius, 0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease };
+                    unblur.Completed += (_, _) =>
+                    {
+                        if (_activeView == ActiveView.Player) VisualizerHost.Effect = null;
+                    };
+                    blur.BeginAnimation(BlurEffect.RadiusProperty, unblur);
+                }
+                VisualizerHost.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
             }
         }
     }
@@ -707,30 +725,43 @@ public partial class MainWindow : Window
     {
         if (_isDraggingSeek) return;
         TimeText.Text = $"{TrackItem.FormatTime(pos)} / {TrackItem.FormatTime(dur)}";
-
-        _suppressSeekValueChanged = true;
-        try
-        {
-            SeekSlider.Value = dur.TotalSeconds > 0.01
-                ? Math.Clamp(pos.TotalSeconds / dur.TotalSeconds * 100.0, 0.0, 100.0)
-                : 0.0;
-        }
-        finally
-        {
-            _suppressSeekValueChanged = false;
-        }
+        SeekBar.Progress = dur.TotalSeconds > 0.01
+            ? Math.Clamp(pos.TotalSeconds / dur.TotalSeconds, 0.0, 1.0)
+            : 0.0;
     }
 
-    private void SeekToSliderPercent(double percent)
+    private void SeekToProgress(double progress)
     {
         var dur = _audio.GetDuration();
         if (dur <= TimeSpan.Zero && _currentTrack is not null) dur = _currentTrack.Duration;
         if (dur <= TimeSpan.Zero) return;
 
-        var target = TimeSpan.FromSeconds(dur.TotalSeconds * Math.Clamp(percent / 100.0, 0.0, 1.0));
+        double clamped = Math.Clamp(progress, 0.0, 1.0);
+        var target = TimeSpan.FromSeconds(dur.TotalSeconds * clamped);
         _audio.Seek(target);
         _seekCooldownUntil = _frameClock.Elapsed + TimeSpan.FromMilliseconds(280);
+        SeekBar.Progress = clamped;
         TimeText.Text = $"{TrackItem.FormatTime(target)} / {TrackItem.FormatTime(dur)}";
+    }
+
+    private void SeekBy(TimeSpan delta)
+    {
+        if (_currentTrack is null) return;
+        var dur = _audio.GetDuration();
+        if (dur <= TimeSpan.Zero) dur = _currentTrack.Duration;
+        if (dur <= TimeSpan.Zero) return;
+
+        var target = _audio.GetPosition() + delta;
+        if (target < TimeSpan.Zero) target = TimeSpan.Zero;
+        if (target > dur) target = dur;
+
+        _audio.Seek(target);
+        _seekCooldownUntil = _frameClock.Elapsed + TimeSpan.FromMilliseconds(280);
+        SeekBar.Progress = target.TotalSeconds / dur.TotalSeconds;
+        TimeText.Text = $"{TrackItem.FormatTime(target)} / {TrackItem.FormatTime(dur)}";
+
+        string prefix = delta >= TimeSpan.Zero ? $"+{(int)delta.TotalSeconds}s" : $"{(int)delta.TotalSeconds}s";
+        ShowToast($"{prefix} · {TrackItem.FormatTime(target)}", 0.9);
     }
 
     // Native refresh-rate visualizer render loop (paused when minimized/hidden).
@@ -763,7 +794,7 @@ public partial class MainWindow : Window
         }
 
         _analyzer.Update(_sampleBuffer, _audio.SampleRate, dt, playing);
-        if (_activeView == ActiveView.Player)
+        if (_activeView != ActiveView.Settings)
         {
             Visualizer.UpdateFrame(_analyzer.Bars, _analyzer.GhostBars, _analyzer.BarCount, _settings.ShowGhostBars);
         }
@@ -989,76 +1020,23 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
-    private void OnSeekDragStart(object sender, MouseButtonEventArgs e)
-    {
-        _isDraggingSeek = true;
+    private void OnSeekStarted(object? sender, EventArgs e) => _isDraggingSeek = true;
 
-        // When clicking directly on the track (not the thumb), snap cleanly once with half-thumb inset.
-        if (e.OriginalSource is DependencyObject src && !IsInsideThumb(src) && SeekSlider.ActualWidth > 9.0)
-        {
-            double x = e.GetPosition(SeekSlider).X;
-            double ratio = Math.Clamp((x - 4.5) / (SeekSlider.ActualWidth - 9.0), 0.0, 1.0);
-            double nextVal = ratio * 100.0;
-            _suppressSeekValueChanged = true;
-            try
-            {
-                SeekSlider.Value = nextVal;
-            }
-            finally
-            {
-                _suppressSeekValueChanged = false;
-            }
-            PreviewSeekTime(nextVal);
-        }
-    }
-
-    private static bool IsInsideThumb(DependencyObject element)
-    {
-        DependencyObject? curr = element;
-        while (curr is not null)
-        {
-            if (curr is System.Windows.Controls.Primitives.Thumb) return true;
-            curr = VisualTreeHelper.GetParent(curr);
-        }
-        return false;
-    }
-
-    private void PreviewSeekTime(double percent)
+    private void OnSeekPreview(object? sender, double progress)
     {
         var dur = _audio.GetDuration();
         if (dur <= TimeSpan.Zero && _currentTrack is not null) dur = _currentTrack.Duration;
         if (dur > TimeSpan.Zero)
         {
-            var preview = TimeSpan.FromSeconds(dur.TotalSeconds * Math.Clamp(percent / 100.0, 0.0, 1.0));
+            var preview = TimeSpan.FromSeconds(dur.TotalSeconds * Math.Clamp(progress, 0.0, 1.0));
             TimeText.Text = $"{TrackItem.FormatTime(preview)} / {TrackItem.FormatTime(dur)}";
         }
     }
 
-    private void OnSeekDragEnd(object sender, MouseButtonEventArgs e)
-    {
-        if (_isDraggingSeek)
-        {
-            _isDraggingSeek = false;
-            SeekToSliderPercent(SeekSlider.Value);
-        }
-    }
-
-    private void OnSeekThumbDragStarted(object sender, System.Windows.Controls.Primitives.DragStartedEventArgs e)
-        => _isDraggingSeek = true;
-
-    private void OnSeekThumbDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    private void OnSeekCommitted(object? sender, double progress)
     {
         _isDraggingSeek = false;
-        SeekToSliderPercent(SeekSlider.Value);
-    }
-
-    private void OnSeekValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_suppressSeekValueChanged) return;
-        if (_isDraggingSeek)
-        {
-            PreviewSeekTime(e.NewValue);
-        }
+        SeekToProgress(progress);
     }
 
     private void OnWindowDragOver(object sender, DragEventArgs e)
@@ -1075,7 +1053,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnWindowKeyDown(object sender, KeyEventArgs e)
+    private async void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
         // Don't hijack typing inside the tracklist filter search box.
         if (Keyboard.FocusedElement is TextBox)
@@ -1085,6 +1063,12 @@ public partial class MainWindow : Window
                 SwitchView(ActiveView.Player);
                 e.Handled = true;
             }
+            return;
+        }
+
+        // Let open ComboBox popups handle navigation keys naturally.
+        if (Keyboard.FocusedElement is DependencyObject focused && IsInsideOpenComboBox(focused))
+        {
             return;
         }
 
@@ -1105,11 +1089,11 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Left:
-                _audio.Seek(_audio.GetPosition() - TimeSpan.FromSeconds(5));
+                SeekBy(TimeSpan.FromSeconds(-5));
                 e.Handled = true;
                 break;
             case Key.Right:
-                _audio.Seek(_audio.GetPosition() + TimeSpan.FromSeconds(5));
+                SeekBy(TimeSpan.FromSeconds(5));
                 e.Handled = true;
                 break;
             case Key.Up:
@@ -1153,6 +1137,17 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
         }
+    }
+
+    private static bool IsInsideOpenComboBox(DependencyObject element)
+    {
+        DependencyObject? curr = element;
+        while (curr is not null)
+        {
+            if (curr is ComboBox cb && cb.IsDropDownOpen) return true;
+            curr = VisualTreeHelper.GetParent(curr);
+        }
+        return false;
     }
 
     private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)

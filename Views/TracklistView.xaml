@@ -1,6 +1,7 @@
 <UserControl x:Class="Wamp.Views.TracklistView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Wamp.Controls"
              FontFamily="{DynamicResource AppFontFamily}"
              Foreground="{DynamicResource TextPrimaryBrush}">
 
@@ -132,14 +133,14 @@
                                    VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextMutedBrush}" />
 
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding FileName}"
-                                   FontSize="12.5"
-                                   TextTrimming="CharacterEllipsis"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,12,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                        <controls:FadingTextBlock Grid.Column="1"
+                                                  Text="{Binding FileName}"
+                                                  FontSize="12.5"
+                                                  FadeWidth="28"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0,0,12,0">
+                            <controls:FadingTextBlock.Style>
+                                <Style TargetType="controls:FadingTextBlock">
                                     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                     <Setter Property="FontWeight" Value="Normal" />
                                     <Style.Triggers>
@@ -148,8 +149,8 @@
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </controls:FadingTextBlock.Style>
+                        </controls:FadingTextBlock>
 
                         <Border Grid.Column="2"
                                 Background="{DynamicResource ButtonBgBrush}"

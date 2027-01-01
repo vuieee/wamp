@@ -17,7 +17,7 @@
         AllowDrop="True"
         DragOver="OnWindowDragOver"
         Drop="OnWindowDrop"
-        KeyDown="OnWindowKeyDown"
+        PreviewKeyDown="OnWindowPreviewKeyDown"
         FontFamily="{DynamicResource AppFontFamily}"
         Foreground="{DynamicResource TextPrimaryBrush}">
 
@@ -49,14 +49,14 @@
                     Padding="8,0"
                     Height="25"
                     Background="Transparent">
-                <TextBlock x:Name="TitleBadgeText"
-                           Text="wamp"
-                           FontSize="15"
-                           FontWeight="SemiBold"
-                           VerticalAlignment="Center"
-                           MaxWidth="420"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                <controls:FadingTextBlock x:Name="TitleBadgeText"
+                                          Text="wamp"
+                                          FontSize="15"
+                                          FontWeight="SemiBold"
+                                          VerticalAlignment="Center"
+                                          MaxWidth="420"
+                                          FadeWidth="24"
+                                          Foreground="{DynamicResource TextPrimaryBrush}" />
             </Border>
 
             <!-- Top-right Caption Controls sitting in cutout -->
@@ -135,13 +135,13 @@
                                   Width="16" Height="14" Stretch="Uniform"
                                   Margin="0,0,9,0"
                                   VerticalAlignment="Center" />
-                            <TextBlock x:Name="FolderPathText"
-                                       Text="/music/local_library"
-                                       FontSize="13.5"
-                                       VerticalAlignment="Center"
-                                       MaxWidth="520"
-                                       TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <controls:FadingTextBlock x:Name="FolderPathText"
+                                                      Text="/music/local_library"
+                                                      FontSize="13.5"
+                                                      VerticalAlignment="Center"
+                                                      MaxWidth="520"
+                                                      FadeWidth="30"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
                     </Button>
 
@@ -217,21 +217,18 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Full-width Seek Slider -->
-                    <Slider x:Name="SeekSlider"
-                            Grid.Row="1"
-                            Margin="0,10,0,0"
-                            Style="{StaticResource SeekSliderStyle}"
-                            Minimum="0"
-                            Maximum="100"
-                            SmallChange="0"
-                            LargeChange="0"
-                            Value="0"
-                            PreviewMouseLeftButtonDown="OnSeekDragStart"
-                            PreviewMouseLeftButtonUp="OnSeekDragEnd"
-                            Thumb.DragStarted="OnSeekThumbDragStarted"
-                            Thumb.DragCompleted="OnSeekThumbDragCompleted"
-                            ValueChanged="OnSeekValueChanged" />
+                    <!-- Full-width Direct-Click Seek Bar -->
+                    <controls:SeekBarControl x:Name="SeekBar"
+                                             Grid.Row="1"
+                                             Height="22"
+                                             Margin="0,10,0,0"
+                                             TrackBrush="{DynamicResource SeekTrackBrush}"
+                                             FillBrush="{DynamicResource SeekFillBrush}"
+                                             ThumbBrush="{DynamicResource SeekThumbBrush}"
+                                             ThumbBorderBrush="{DynamicResource SeekThumbBorderBrush}"
+                                             SeekStarted="OnSeekStarted"
+                                             SeekPreview="OnSeekPreview"
+                                             SeekCommitted="OnSeekCommitted" />
 
                     <!-- Timestamp right-aligned under Seek Slider -->
                     <TextBlock x:Name="TimeText"
@@ -252,18 +249,18 @@
 
                         <!-- Left: Track Title & Spec Line -->
                         <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock x:Name="TrackTitleText"
-                                       Text="No track loaded"
-                                       FontSize="15.5"
-                                       FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock x:Name="TrackSpecText"
-                                       Text="FLAC · MP3 · WAV · M4A · OGG"
-                                       FontSize="11.5"
-                                       Margin="0,3,0,0"
-                                       TextTrimming="CharacterEllipsis"
-                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <controls:FadingTextBlock x:Name="TrackTitleText"
+                                                      Text="No track loaded"
+                                                      FontSize="15.5"
+                                                      FontWeight="SemiBold"
+                                                      FadeWidth="68"
+                                                      Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <controls:FadingTextBlock x:Name="TrackSpecText"
+                                                      Text="FLAC · MP3 · WAV · M4A · OGG"
+                                                      FontSize="11.5"
+                                                      Margin="0,3,0,0"
+                                                      FadeWidth="24"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}" />
                         </StackPanel>
 
                         <!-- Center: Shuffle / Prev / PlayPause / Next / Repeat -->
