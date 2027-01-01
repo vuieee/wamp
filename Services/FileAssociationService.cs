@@ -84,13 +84,35 @@ public static class FileAssociationService
         }
     }
 
+    public static bool IsMachineRegistered()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"Software\RegisteredApplications");
+            return key?.GetValue(AppName) is string;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static void RegisterAndOpenDefaultApps()
     {
-        RegisterCurrentUserAssociations(notifyShell: true);
+        string settingsUri;
+        if (IsMachineRegistered())
+        {
+            settingsUri = "ms-settings:defaultapps?registeredAppMachine=wamp";
+        }
+        else
+        {
+            RegisterCurrentUserAssociations(notifyShell: true);
+            settingsUri = "ms-settings:defaultapps?registeredAppUser=wamp";
+        }
 
         try
         {
-            Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=wamp")
+            Process.Start(new ProcessStartInfo(settingsUri)
             {
                 UseShellExecute = true
             });

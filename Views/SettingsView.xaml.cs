@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using Wamp.Models;
@@ -31,6 +32,11 @@ public partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
+        var ver = Assembly.GetExecutingAssembly().GetName().Version;
+        if (ver is not null)
+        {
+            VersionText.Text = $"Version {ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
+        }
     }
 
     public void BindSettings(AppSettings settings, string activeLibraryPath)

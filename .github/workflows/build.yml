@@ -6,6 +6,7 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,6 +18,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
@@ -34,22 +37,72 @@ jobs:
       - name: Run automated QA gate
         run: dotnet run --project tests/wamp.QA/wamp.QA.csproj -c Release --no-restore
 
-      - name: Publish win-x64 release artifact
-        run: dotnet publish wamp.csproj -c Release -r win-x64 --self-contained false -o publish/wamp-win-x64
-
-      - name: Archive artifact
+      - name: Resolve version
+        id: ver
         shell: pwsh
-        run: Compress-Archive -Path publish/wamp-win-x64/* -DestinationPath publish/wamp-win-x64.zip -Force
+        run: |
+          if ("${{ github.ref }}" -match '^refs/tags/v(.+)$') {
+            $ver = $matches[1]
+            $tag = "v$ver"
+            $prev = git tag --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1
+          } else {
+            $ver = "1.0.0"
+            $prev = ""
+          }
+          echo "version=$ver" >> $env:GITHUB_OUTPUT
+          echo "prev=$prev" >> $env:GITHUB_OUTPUT
+          Write-Host "Build version: $ver (previous tag: $prev)"
 
-      - name: Upload build artifact
+      - name: Publish self-contained win-x64 app
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          dotnet publish wamp.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -p:Version="$ver" -o publish
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build Inno Setup installer (WampSetup.exe)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          (Get-Content wamp.iss) -replace '^AppVersion=.*', "AppVersion=$ver" | Set-Content wamp.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" wamp.iss
+
+      - name: Archive portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          Compress-Archive -Path publish/* -DestinationPath release/wamp-win-x64.zip -Force
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wamp-win-x64
-          path: publish/wamp-win-x64.zip
+          path: |
+            release/WampSetup.exe
+            release/wamp-win-x64.zip
 
-      - name: Create GitHub Release on tag
+      - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: publish/wamp-win-x64.zip
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $prev = "${{ steps.ver.outputs.prev }}"
+          $lines = @("## What's Changed", "")
+          if ($prev -and (git rev-parse --verify "refs/tags/$prev" 2>$null)) {
+            $commits = git log "$prev..HEAD" --pretty=format:"- %s"
+          } else {
+            $commits = git log -n 1 --pretty=format:"- %s"
+          }
+          if ($commits) {
+            $lines += $commits
+          }
+          if ($prev) {
+            $lines += ""
+            $lines += "**Full Changelog**: https://github.com/${{ github.repository }}/compare/$prev...v$ver"
+          }
+          $lines | Set-Content -Path release_notes.md -Encoding utf8
+          gh release create "v$ver" release/WampSetup.exe release/wamp-win-x64.zip --title "wamp $ver" --notes-file release_notes.md

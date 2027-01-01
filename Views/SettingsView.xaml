@@ -435,7 +435,8 @@
                                 </Button>
                             </StackPanel>
                         </StackPanel>
-                        <TextBlock Grid.Column="2"
+                        <TextBlock x:Name="VersionText"
+                                   Grid.Column="2"
                                    Text="Version 1.0.0"
                                    FontSize="12"
                                    VerticalAlignment="Top"

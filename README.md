@@ -11,16 +11,18 @@
 
 # Installation
 
-Download `wamp-win-x64.zip` from the [Releases page](https://github.com/vuieee/wamp/releases), or build from source with the **.NET 9 SDK**:
+**[Download WampSetup.exe](https://github.com/vuieee/wamp/releases/latest/download/WampSetup.exe)** from the [Releases page](https://github.com/vuieee/wamp/releases) *(self-contained — no .NET runtime required)*, or grab the portable `wamp-win-x64.zip`.
+
+The setup is not code-signed, so Windows may warn you. Click **More info**, then **Run anyway**.
+
+After installing, choose **wamp** for your audio types in **Settings > Apps > Default apps**. To remove it, uninstall **wamp** from **Installed apps**.
+
+To build from source with the **.NET 9 SDK**:
 
 ```powershell
 dotnet build -c Release
 .\bin\Release\net9.0-windows10.0.26100.0\wamp.exe
 ```
-
-The build is not code-signed, so Windows may warn you. Click **More info**, then **Run anyway**.
-
-After launching, you can choose **wamp** for your audio types in **Settings > Apps > Default apps**.
 
 ## Support
 
