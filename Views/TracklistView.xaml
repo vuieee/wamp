@@ -84,7 +84,7 @@
                  ScrollViewer.CanContentScroll="True"
                  VirtualizingPanel.IsVirtualizing="True"
                  VirtualizingPanel.VirtualizationMode="Recycling"
-                 MouseDoubleClick="OnListDoubleClick"
+                 controls:ScrollEdgeFade.FadeHeight="28"
                  KeyDown="OnListKeyDown">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
@@ -94,6 +94,8 @@
                     <Setter Property="Background" Value="Transparent" />
                     <Setter Property="Cursor" Value="Hand" />
                     <Setter Property="FocusVisualStyle" Value="{StaticResource NullFocusVisual}" />
+                    <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnTrackItemMouseDown" />
+                    <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnTrackItemMouseUp" />
                     <Setter Property="Template">
                         <Setter.Value>
                             <ControlTemplate TargetType="ListBoxItem">

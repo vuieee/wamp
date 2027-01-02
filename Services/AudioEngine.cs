@@ -20,6 +20,7 @@ public sealed class AudioEngine : IDisposable
         new("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D");
 
     private readonly float[] _ringBuffer = new float[RingCapacity];
+    private readonly object _stateLock = new();
     private int _writeIndex; // Monotonically increasing, masked on access.
 
     private AudioGraph? _graph;
@@ -33,8 +34,8 @@ public sealed class AudioEngine : IDisposable
     private int _loadGeneration;
     private double _volume = 0.5;
     private bool _isMuted;
-    private bool _isPlaying;
-    private bool _visualizerActive = true;
+    private volatile bool _isPlaying;
+    private volatile bool _visualizerActive = true;
     private bool _disposed;
 
     public event EventHandler? TrackEnded;
@@ -206,24 +207,35 @@ public sealed class AudioEngine : IDisposable
             int capturedGen = generation;
             node.FileCompleted += (_, _) =>
             {
-                if (capturedGen == Volatile.Read(ref _loadGeneration))
+                bool shouldRaise = false;
+                lock (_stateLock)
                 {
-                    _isPlaying = false;
-                    StopGraphAndDrain();
+                    if (capturedGen == Volatile.Read(ref _loadGeneration))
+                    {
+                        _isPlaying = false;
+                        StopGraphAndDrain();
+                        shouldRaise = true;
+                    }
+                }
+                if (shouldRaise)
+                {
                     TrackEnded?.Invoke(this, EventArgs.Empty);
                 }
             };
 
-            _fileNode = node;
-            if (autoPlay)
+            lock (_stateLock)
             {
-                StartPlaybackInternal();
-            }
-            else
-            {
-                node.Stop();
-                _isPlaying = false;
-                StopGraphAndDrain();
+                _fileNode = node;
+                if (autoPlay)
+                {
+                    StartPlaybackInternal();
+                }
+                else
+                {
+                    node.Stop();
+                    _isPlaying = false;
+                    StopGraphAndDrain();
+                }
             }
 
             return true;
@@ -240,48 +252,60 @@ public sealed class AudioEngine : IDisposable
 
     public void Play()
     {
-        if (_fileNode is null) return;
-        StartPlaybackInternal();
+        lock (_stateLock)
+        {
+            if (_fileNode is null) return;
+            StartPlaybackInternal();
+        }
     }
 
     public void Pause()
     {
-        if (_fileNode is null) return;
-        _fileNode.Stop();
-        _isPlaying = false;
-        StopGraphAndDrain();
+        lock (_stateLock)
+        {
+            if (_fileNode is null) return;
+            _fileNode.Stop();
+            _isPlaying = false;
+            StopGraphAndDrain();
+        }
     }
 
     public void Stop()
     {
-        if (_fileNode is null) return;
-        _fileNode.Stop();
-        _fileNode.Seek(TimeSpan.Zero);
-        _isPlaying = false;
-        StopGraphAndDrain();
-        Array.Clear(_ringBuffer);
+        lock (_stateLock)
+        {
+            if (_fileNode is null) return;
+            _fileNode.Stop();
+            _fileNode.Seek(TimeSpan.Zero);
+            _isPlaying = false;
+            StopGraphAndDrain();
+            Array.Clear(_ringBuffer);
+        }
     }
 
     public void SetVisualizerActive(bool active)
     {
-        if (_visualizerActive == active) return;
-        _visualizerActive = active;
+        lock (_stateLock)
+        {
+            _visualizerActive = active;
 
-        if (_frameOutputNode is null) return;
-        if (active && _isPlaying)
-        {
-            _frameOutputNode.Start();
-        }
-        else
-        {
-            _frameOutputNode.Stop();
-            DrainPendingFrame();
+            if (_frameOutputNode is null) return;
+            if (active && _isPlaying)
+            {
+                _frameOutputNode.Start();
+            }
+            else
+            {
+                _frameOutputNode.Stop();
+                DrainPendingFrame();
+            }
         }
     }
 
     private void StartPlaybackInternal()
     {
         if (_fileNode is null || _graph is null) return;
+        _isPlaying = true;
         if (_frameOutputNode is not null)
         {
             if (_visualizerActive) _frameOutputNode.Start();
@@ -293,7 +317,6 @@ public sealed class AudioEngine : IDisposable
         }
         _fileNode.Start();
         _graph.Start();
-        _isPlaying = true;
     }
 
     private void StopGraphAndDrain()
@@ -401,7 +424,8 @@ public sealed class AudioEngine : IDisposable
                     {
                         mono += samples[offset + ch];
                     }
-                    _ringBuffer[idx & RingMask] = mono * invChannels;
+                    float sample = mono * invChannels;
+                    _ringBuffer[idx & RingMask] = float.IsFinite(sample) ? sample : 0f;
                     idx++;
                 }
                 Volatile.Write(ref _writeIndex, idx);
@@ -425,8 +449,12 @@ public sealed class AudioEngine : IDisposable
 
     private void UnloadFileNode()
     {
-        var old = _fileNode;
-        _fileNode = null;
+        AudioFileInputNode? old;
+        lock (_stateLock)
+        {
+            old = _fileNode;
+            _fileNode = null;
+        }
         if (old is not null)
         {
             try
@@ -446,21 +474,30 @@ public sealed class AudioEngine : IDisposable
         Interlocked.Increment(ref _loadGeneration);
         UnloadFileNode();
 
-        if (_graph is not null)
+        AudioGraph? graph;
+        AudioFrameOutputNode? frameNode;
+        AudioDeviceOutputNode? outputNode;
+        lock (_stateLock)
         {
-            _graph.QuantumStarted -= OnQuantumStarted;
-            _graph.UnrecoverableErrorOccurred -= OnUnrecoverableError;
-            try { _graph.Stop(); } catch { }
+            graph = _graph;
+            frameNode = _frameOutputNode;
+            outputNode = _outputNode;
+            _frameOutputNode = null;
+            _outputNode = null;
+            _graph = null;
+            _isPlaying = false;
         }
 
-        try { _frameOutputNode?.Dispose(); } catch { }
-        try { _outputNode?.Dispose(); } catch { }
-        try { _graph?.Dispose(); } catch { }
+        if (graph is not null)
+        {
+            graph.QuantumStarted -= OnQuantumStarted;
+            graph.UnrecoverableErrorOccurred -= OnUnrecoverableError;
+            try { graph.Stop(); } catch { }
+        }
 
-        _frameOutputNode = null;
-        _outputNode = null;
-        _graph = null;
-        _isPlaying = false;
+        try { frameNode?.Dispose(); } catch { }
+        try { outputNode?.Dispose(); } catch { }
+        try { graph?.Dispose(); } catch { }
     }
 
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);

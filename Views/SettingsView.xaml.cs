@@ -17,6 +17,7 @@ public partial class SettingsView : UserControl
     public event EventHandler<ThemeMode>? ThemeChanged;
     public event EventHandler<FontPreset>? FontChanged;
     public event EventHandler<TitleBarMode>? TitleBarChanged;
+    public event EventHandler<FolderPathMode>? FolderPathChanged;
     public event EventHandler<bool>? TransparencyChanged;
     public event EventHandler<BackdropStyle>? BackdropChanged;
     public event EventHandler<string>? OutputDeviceChanged;
@@ -47,6 +48,7 @@ public partial class SettingsView : UserControl
             SelectByTag(ThemeCombo, settings.Theme.ToString());
             SelectByTag(FontCombo, settings.Font.ToString());
             SelectByTag(TitleBarCombo, settings.TitleBar.ToString());
+            SelectByTag(FolderPathCombo, settings.FolderPath.ToString());
             TransparencyToggle.IsOn = settings.TransparencyEnabled;
             SelectByTag(BackdropCombo, settings.Backdrop.ToString());
             BackdropCombo.IsEnabled = settings.TransparencyEnabled;
@@ -146,6 +148,16 @@ public partial class SettingsView : UserControl
             Enum.TryParse<TitleBarMode>(item.Tag?.ToString(), out var mode))
         {
             TitleBarChanged?.Invoke(this, mode);
+        }
+    }
+
+    private void OnFolderPathChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading) return;
+        if (FolderPathCombo.SelectedItem is ComboBoxItem item &&
+            Enum.TryParse<FolderPathMode>(item.Tag?.ToString(), out var mode))
+        {
+            FolderPathChanged?.Invoke(this, mode);
         }
     }
 

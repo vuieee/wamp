@@ -22,6 +22,13 @@ public enum TitleBarMode
     Minimal
 }
 
+public enum FolderPathMode
+{
+    FolderName,
+    FullPath,
+    Hidden
+}
+
 public enum BackdropStyle
 {
     Acrylic,
@@ -48,6 +55,7 @@ public sealed class AppSettings
     public ThemeMode Theme { get; set; } = ThemeMode.Dark;
     public FontPreset Font { get; set; } = FontPreset.Monospace;
     public TitleBarMode TitleBar { get; set; } = TitleBarMode.Full;
+    public FolderPathMode FolderPath { get; set; } = FolderPathMode.FolderName;
     public bool TransparencyEnabled { get; set; } = true;
     public BackdropStyle Backdrop { get; set; } = BackdropStyle.Acrylic;
 

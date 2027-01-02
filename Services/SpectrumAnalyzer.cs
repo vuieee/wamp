@@ -139,15 +139,15 @@ public sealed class SpectrumAnalyzer
         bool anyNonZero = false;
         for (int i = 0; i < _barCount; i++)
         {
-            float target = _targets[i];
-            float current = _bars[i];
+            float target = float.IsFinite(_targets[i]) ? _targets[i] : 0f;
+            float current = float.IsFinite(_bars[i]) ? _bars[i] : 0f;
             current += (target - current) * (target > current ? attackFactor : decayFactor);
-            if (current < 0.002f) current = 0f;
+            if (!float.IsFinite(current) || current < 0.002f) current = 0f;
             _bars[i] = current;
 
             // Ghost envelope sits slightly higher than active bar and decays slower.
             float ghostTarget = MathF.Min(1f, target * 1.25f);
-            float ghost = _ghostBars[i];
+            float ghost = float.IsFinite(_ghostBars[i]) ? _ghostBars[i] : 0f;
             if (ghostTarget > ghost)
             {
                 ghost += (ghostTarget - ghost) * ghostAttackFactor;
@@ -156,7 +156,7 @@ public sealed class SpectrumAnalyzer
             {
                 ghost += (MathF.Max(current, ghostTarget) - ghost) * ghostDecayFactor;
             }
-            if (ghost < 0.002f) ghost = 0f;
+            if (!float.IsFinite(ghost) || ghost < 0.002f) ghost = 0f;
             _ghostBars[i] = ghost;
 
             if (current > 0f || ghost > 0f) anyNonZero = true;
@@ -169,7 +169,8 @@ public sealed class SpectrumAnalyzer
         for (int i = 0; i < FftSize; i++)
         {
             int j = _bitReverse[i];
-            _real[j] = samples[i] * _window[i];
+            float s = samples[i];
+            _real[j] = float.IsFinite(s) ? s * _window[i] : 0f;
             _imag[j] = 0f;
         }
 

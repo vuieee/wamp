@@ -41,6 +41,7 @@ public partial class MainWindow : Window
     private bool _isRenderingHooked;
     private TimeSpan _lastPositionUpdate;
     private TimeSpan _seekCooldownUntil;
+    private TimeSpan _lastTrackSwitchTime;
     private double _lastFrameSeconds;
     private double _repeatAngle;
     private bool _lastVisualPlaying;
@@ -91,7 +92,23 @@ public partial class MainWindow : Window
         _mediaKeys.NextRequested += (_, _) => Dispatcher.InvokeAsync(PlayNextTrack);
         _mediaKeys.PreviousRequested += (_, _) => Dispatcher.InvokeAsync(PlayPreviousTrack);
 
-        TracklistView.TrackActivated += async (_, track) => await PlayTrackAsync(track, autoPlay: true);
+        TracklistView.TrackActivated += async (_, track) =>
+        {
+            if (ReferenceEquals(track, _currentTrack))
+            {
+                if (!_audio.IsPlaying)
+                {
+                    ResumePlayback();
+                }
+                else if ((_frameClock.Elapsed - _lastTrackSwitchTime).TotalMilliseconds >= 450)
+                {
+                    PausePlayback();
+                }
+                return;
+            }
+
+            await PlayTrackAsync(track, autoPlay: true);
+        };
         TracklistView.AddFilesRequested += async (_, _) => await AddFilesViaDialogAsync();
         TracklistView.ChangeFolderRequested += async (_, _) => await OpenFolderViaDialogAsync();
         TracklistView.CloseRequested += (_, _) => SwitchView(ActiveView.Player);
@@ -116,6 +133,12 @@ public partial class MainWindow : Window
             UpdateTitleBadge();
             SaveSettings();
         };
+        SettingsView.FolderPathChanged += (_, mode) =>
+        {
+            _settings.FolderPath = mode;
+            UpdateLibraryDisplay(_activeLibraryFolder);
+            SaveSettings();
+        };
         SettingsView.TransparencyChanged += (_, enabled) =>
         {
             _settings.TransparencyEnabled = enabled;
@@ -132,6 +155,7 @@ public partial class MainWindow : Window
         {
             _settings.AudioDeviceId = deviceId;
             await _audio.InitializeAsync(deviceId);
+            UpdateRenderLoopState();
             SaveSettings();
         };
         SettingsView.BrowseLibraryRequested += async (_, _) => await OpenFolderViaDialogAsync();
@@ -264,6 +288,7 @@ public partial class MainWindow : Window
         UpdateRepeatUI();
         UpdatePlayPauseIcons(animate: false);
         UpdateTitleBadge();
+        UpdateLibraryDisplay(_activeLibraryFolder);
         SettingsView.BindSettings(_settings, _activeLibraryFolder);
     }
 
@@ -302,17 +327,32 @@ public partial class MainWindow : Window
 
     private void UpdateLibraryDisplay(string path)
     {
+        SettingsView.UpdateLibraryPath(path);
+
+        if (_settings.FolderPath == FolderPathMode.Hidden)
+        {
+            FolderPathBtn.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        FolderPathBtn.Visibility = Visibility.Visible;
+        FolderPathText.ToolTip = null;
+
         if (string.IsNullOrWhiteSpace(path))
         {
             FolderPathText.Text = "Open music folder...";
+        }
+        else if (_settings.FolderPath == FolderPathMode.FolderName)
+        {
+            string trimmed = path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string name = Path.GetFileName(trimmed);
+            FolderPathText.Text = string.IsNullOrEmpty(name) ? trimmed : name;
         }
         else
         {
             FolderPathText.Text = path.Replace('\\', '/');
             FolderPathText.ToolTip = path;
         }
-
-        SettingsView.UpdateLibraryPath(path);
     }
 
     private void UpdateCounter()
@@ -595,6 +635,7 @@ public partial class MainWindow : Window
         if (_currentTrack is not null) _currentTrack.IsPlaying = false;
         _currentTrack = track;
         _currentTrack.IsPlaying = true;
+        _lastTrackSwitchTime = _frameClock.Elapsed;
         _settings.LastTrackPath = track.FilePath;
 
         TrackTitleText.Text = track.IndexedName;
@@ -680,7 +721,11 @@ public partial class MainWindow : Window
         {
             _audio.Seek(TimeSpan.Zero);
             _audio.Play();
+            var dur = _audio.GetDuration();
+            if (dur <= TimeSpan.Zero) dur = _currentTrack.Duration;
+            UpdateSeekUI(TimeSpan.Zero, dur);
             UpdatePlayPauseIcons();
+            UpdateRenderLoopState();
             return;
         }
 

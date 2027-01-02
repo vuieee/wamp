@@ -214,6 +214,27 @@ internal static class Program
             Assert(analyzer.BarCount == count && analyzer.Bars.Length == count && analyzer.GhostBars.Length == count,
                 $"Bar reconfiguration failed for {count}");
         }
+
+        // Verify NaN / Infinity PCM samples never poison the analyzer permanently.
+        float[] corrupt = pcm.ToArray();
+        corrupt[10] = float.NaN;
+        corrupt[200] = float.PositiveInfinity;
+        corrupt[512] = float.NegativeInfinity;
+        analyzer.Update(corrupt, sr, 0.016f, isActive: true);
+        Assert(analyzer.Bars.ToArray().All(float.IsFinite) && analyzer.GhostBars.ToArray().All(float.IsFinite),
+            "Analyzer produced non-finite bar values after NaN/Infinity input");
+
+        for (int f = 0; f < 10; f++) analyzer.Update(pcm, sr, 0.016f, isActive: true);
+        Assert(analyzer.Bars.ToArray().Max() > 0.4f,
+            $"Analyzer failed to recover after NaN/Infinity input (max={analyzer.Bars.ToArray().Max():0.000})");
+
+        // Verify settling on pause/outro and waking cleanly on loop restart.
+        for (int f = 0; f < 120; f++) analyzer.Update(pcm, sr, 0.05f, isActive: false);
+        Assert(analyzer.IsSettled, "Expected analyzer to settle after extended inactivity");
+
+        for (int f = 0; f < 6; f++) analyzer.Update(pcm, sr, 0.016f, isActive: true);
+        Assert(!analyzer.IsSettled && analyzer.Bars.ToArray().Max() > 0.3f,
+            "Expected analyzer to wake and animate after settling");
     }
 
     private static void TestSettingsAndFormatting()
@@ -225,11 +246,14 @@ internal static class Program
             Converters = { new JsonStringEnumConverter() }
         };
 
+        Assert(new AppSettings().FolderPath == FolderPathMode.FolderName, "Expected default FolderPath to be FolderName");
+
         var original = new AppSettings
         {
             Theme = Wamp.Models.ThemeMode.Light,
             Font = FontPreset.SegoeUI,
             TitleBar = TitleBarMode.Track,
+            FolderPath = FolderPathMode.Hidden,
             TransparencyEnabled = false,
             Backdrop = BackdropStyle.MicaAlt,
             SpectrumBarCount = 64,
@@ -244,6 +268,7 @@ internal static class Program
         Assert(copy.Theme == original.Theme, "Theme round-trip mismatch");
         Assert(copy.Font == original.Font, "Font round-trip mismatch");
         Assert(copy.TitleBar == original.TitleBar, "TitleBar round-trip mismatch");
+        Assert(copy.FolderPath == FolderPathMode.Hidden, "FolderPath round-trip mismatch");
         Assert(copy.TransparencyEnabled == original.TransparencyEnabled, "Transparency round-trip mismatch");
         Assert(copy.Backdrop == original.Backdrop, "Backdrop round-trip mismatch");
         Assert(copy.SpectrumBarCount == 64, "SpectrumBarCount round-trip mismatch");
@@ -299,6 +324,30 @@ internal static class Program
         fading.Arrange(new Rect(0, 0, 1600, 30));
         Assert(fading.OpacityMask is null, "Expected FadingTextBlock to clear OpacityMask when text fits");
 
+        // Verify ScrollEdgeFade mask generation (no scroll, both edges, bottom-only).
+        Assert(ScrollEdgeFade.CreateMask(300, 0, 0) is null, "Expected null ScrollEdgeFade mask when no edge fades");
+
+        var bothMask = ScrollEdgeFade.CreateMask(300, 36, 36);
+        Assert(bothMask is not null && bothMask.IsFrozen, "Expected frozen ScrollEdgeFade mask for both edges");
+        Assert(bothMask!.MappingMode == BrushMappingMode.Absolute, "Expected Absolute MappingMode on ScrollEdgeFade mask");
+        Assert(Math.Abs(bothMask.EndPoint.Y - 300.0) < 0.01, $"Expected EndPoint.Y=300, got {bothMask.EndPoint.Y}");
+        Assert(bothMask.GradientStops[0].Color.A == 0 && bothMask.GradientStops[^1].Color.A == 0,
+            "Expected transparent top/bottom stops on both-edge ScrollEdgeFade mask");
+        Assert(bothMask.GradientStops.Any(s => s.Color.A == 255),
+            "Expected opaque interior stops on both-edge ScrollEdgeFade mask");
+
+        var bottomOnlyMask = ScrollEdgeFade.CreateMask(300, 0, 36);
+        Assert(bottomOnlyMask is not null && bottomOnlyMask.GradientStops[0].Color.A == 255 && bottomOnlyMask.GradientStops[^1].Color.A == 0,
+            "Expected opaque top and transparent bottom on bottom-only ScrollEdgeFade mask");
+
+        // Verify SmoothScroll wheel step math and bounds clamping.
+        Assert(Math.Abs(SmoothScroll.ComputeNextTarget(0, -120, 400) - 86.0) < 0.01,
+            "Expected SmoothScroll single wheel notch down to advance 86px");
+        Assert(SmoothScroll.ComputeNextTarget(20, 120, 400) == 0.0,
+            "Expected SmoothScroll target clamped to 0 at top");
+        Assert(SmoothScroll.ComputeNextTarget(380, -120, 400) == 400.0,
+            "Expected SmoothScroll target clamped to scrollableHeight at bottom");
+
         var toggle = new FluentToggleSwitch();
         Assert(toggle.ApplyTemplate(), "FluentToggleSwitch.ApplyTemplate() returned false");
         toggle.IsOn = true;
@@ -320,6 +369,14 @@ internal static class Program
             Assert(style is not null, $"Missing button style: {key}");
             var btn = new System.Windows.Controls.Button { Style = style };
             Assert(btn.ApplyTemplate(), $"ApplyTemplate() failed for {key}");
+
+            btn.Measure(new Size(40, 30));
+            var arrangeSize = btn.DesiredSize.Width > 0 && btn.DesiredSize.Height > 0
+                ? btn.DesiredSize
+                : new Size(30, 24);
+            btn.Arrange(new Rect(new Point(0, 0), arrangeSize));
+            var hit = VisualTreeHelper.HitTest(btn, new Point(2, 2));
+            Assert(hit?.VisualHit is not null, $"Empty corner (2,2) is not hit-testable for {key}");
         }
     }
 }

@@ -8,6 +8,7 @@ namespace Wamp.Views;
 public partial class TracklistView : UserControl
 {
     private IReadOnlyList<TrackItem> _allTracks = [];
+    private TrackItem? _pressedTrack;
 
     public event EventHandler<TrackItem>? TrackActivated;
     public event EventHandler? AddFilesRequested;
@@ -63,11 +64,24 @@ public partial class TracklistView : UserControl
     private void OnSearchTextChanged(object sender, TextChangedEventArgs e)
         => ApplyFilter();
 
-    private void OnListDoubleClick(object sender, MouseButtonEventArgs e)
+    private void OnTrackItemMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (TrackListBox.SelectedItem is TrackItem track)
+        _pressedTrack = e.ClickCount == 1 && sender is ListBoxItem { DataContext: TrackItem track }
+            ? track
+            : null;
+    }
+
+    private void OnTrackItemMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBoxItem { DataContext: TrackItem track } && ReferenceEquals(track, _pressedTrack))
         {
+            _pressedTrack = null;
+            TrackListBox.SelectedItem = track;
             TrackActivated?.Invoke(this, track);
+        }
+        else
+        {
+            _pressedTrack = null;
         }
     }
 
