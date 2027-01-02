@@ -5,7 +5,9 @@
 
 # Preview
 
-![wamp preview](Assets/preview.png)
+![wamp opened](Assets/preview-empty.jpg)
+
+![wamp playing a sample track](Assets/preview.png)
 
 # Features
 
