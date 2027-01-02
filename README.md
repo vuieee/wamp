@@ -3,6 +3,10 @@
 > [!NOTE]
 > This is an early personal project for Windows 11. Expect rough edges.
 
+# Preview
+
+![wamp preview](Assets/preview.png)
+
 # Features
 
 - A fast, offline Windows 11 audio player built with **C# / WPF** — no ads, no accounts, no telemetry, true Acrylic backdrop, floating real-time 2048-point FFT spectrum visualizer with peak ghost bars, native WinRT `AudioGraph` + WASAPI playback, and support for `.flac`, `.mp3`, `.wav`, `.m4a`, `.aac`, `.wma`, `.ogg`, `.opus`, and `.aiff`.
