@@ -34,6 +34,7 @@ public sealed class AudioEngine : IDisposable
     private double _volume = 0.5;
     private bool _isMuted;
     private bool _isPlaying;
+    private bool _visualizerActive = true;
     private bool _disposed;
 
     public event EventHandler? TrackEnded;
@@ -136,11 +137,12 @@ public sealed class AudioEngine : IDisposable
             _outputNode = outputResult.DeviceOutputNode;
             ApplyGain();
 
-            // Create frame output node with graph's native float PCM format for zero-overhead visualizer tapping.
+            // Create frame output node stopped by default — only runs while playing AND visualizer is visible.
+            // Leaving AudioFrameOutputNode running without draining GetFrame() leaks ~3 MB/sec of native frames.
             _frameOutputNode = _graph.CreateFrameOutputNode();
+            _frameOutputNode.Stop();
             _graph.QuantumStarted += OnQuantumStarted;
             _graph.UnrecoverableErrorOccurred += OnUnrecoverableError;
-            _graph.Start();
 
             if (!string.IsNullOrEmpty(savedTrackPath))
             {
@@ -207,6 +209,7 @@ public sealed class AudioEngine : IDisposable
                 if (capturedGen == Volatile.Read(ref _loadGeneration))
                 {
                     _isPlaying = false;
+                    StopGraphAndDrain();
                     TrackEnded?.Invoke(this, EventArgs.Empty);
                 }
             };
@@ -214,13 +217,13 @@ public sealed class AudioEngine : IDisposable
             _fileNode = node;
             if (autoPlay)
             {
-                node.Start();
-                _isPlaying = true;
+                StartPlaybackInternal();
             }
             else
             {
                 node.Stop();
                 _isPlaying = false;
+                StopGraphAndDrain();
             }
 
             return true;
@@ -238,8 +241,7 @@ public sealed class AudioEngine : IDisposable
     public void Play()
     {
         if (_fileNode is null) return;
-        _fileNode.Start();
-        _isPlaying = true;
+        StartPlaybackInternal();
     }
 
     public void Pause()
@@ -247,6 +249,7 @@ public sealed class AudioEngine : IDisposable
         if (_fileNode is null) return;
         _fileNode.Stop();
         _isPlaying = false;
+        StopGraphAndDrain();
     }
 
     public void Stop()
@@ -255,7 +258,60 @@ public sealed class AudioEngine : IDisposable
         _fileNode.Stop();
         _fileNode.Seek(TimeSpan.Zero);
         _isPlaying = false;
+        StopGraphAndDrain();
         Array.Clear(_ringBuffer);
+    }
+
+    public void SetVisualizerActive(bool active)
+    {
+        if (_visualizerActive == active) return;
+        _visualizerActive = active;
+
+        if (_frameOutputNode is null) return;
+        if (active && _isPlaying)
+        {
+            _frameOutputNode.Start();
+        }
+        else
+        {
+            _frameOutputNode.Stop();
+            DrainPendingFrame();
+        }
+    }
+
+    private void StartPlaybackInternal()
+    {
+        if (_fileNode is null || _graph is null) return;
+        if (_frameOutputNode is not null)
+        {
+            if (_visualizerActive) _frameOutputNode.Start();
+            else
+            {
+                _frameOutputNode.Stop();
+                DrainPendingFrame();
+            }
+        }
+        _fileNode.Start();
+        _graph.Start();
+        _isPlaying = true;
+    }
+
+    private void StopGraphAndDrain()
+    {
+        try { _frameOutputNode?.Stop(); } catch { }
+        DrainPendingFrame();
+        try { _graph?.Stop(); } catch { }
+    }
+
+    private void DrainPendingFrame()
+    {
+        var frameNode = _frameOutputNode;
+        if (frameNode is null) return;
+        try
+        {
+            using AudioFrame frame = frameNode.GetFrame();
+        }
+        catch { }
     }
 
     public void Seek(TimeSpan position)
@@ -306,7 +362,7 @@ public sealed class AudioEngine : IDisposable
     private unsafe void OnQuantumStarted(AudioGraph sender, object args)
     {
         var frameNode = _frameOutputNode;
-        if (frameNode is null || !_isPlaying) return;
+        if (frameNode is null || !_isPlaying || !_visualizerActive) return;
 
         try
         {

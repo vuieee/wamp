@@ -32,6 +32,7 @@ public sealed class SpectrumAnalyzer
     public int BarCount => _barCount;
     public ReadOnlySpan<float> Bars => _bars;
     public ReadOnlySpan<float> GhostBars => _ghostBars;
+    public bool IsSettled { get; private set; } = true;
 
     public SpectrumAnalyzer(int barCount = 48, int sampleRate = 48000)
     {
@@ -103,6 +104,7 @@ public sealed class SpectrumAnalyzer
         Array.Clear(_bars);
         Array.Clear(_ghostBars);
         Array.Clear(_targets);
+        IsSettled = true;
     }
 
     /// <summary>
@@ -134,6 +136,7 @@ public sealed class SpectrumAnalyzer
         float ghostAttackFactor = 1f - MathF.Exp(-18f * deltaSeconds);
         float ghostDecayFactor = 1f - MathF.Exp(-2.4f * deltaSeconds);
 
+        bool anyNonZero = false;
         for (int i = 0; i < _barCount; i++)
         {
             float target = _targets[i];
@@ -155,7 +158,10 @@ public sealed class SpectrumAnalyzer
             }
             if (ghost < 0.002f) ghost = 0f;
             _ghostBars[i] = ghost;
+
+            if (current > 0f || ghost > 0f) anyNonZero = true;
         }
+        IsSettled = !isActive && !anyNonZero;
     }
 
     private void ComputeFft(ReadOnlySpan<float> samples)

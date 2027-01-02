@@ -16,7 +16,7 @@ UninstallDisplayIcon={app}\wamp.exe
 UninstallDisplayName=wamp
 ChangesAssociations=yes
 CloseApplications=force
-Compression=lzma2
+Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 

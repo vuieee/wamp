@@ -25,7 +25,7 @@ public sealed class VolumeBarControl : FrameworkElement
     public static readonly DependencyProperty ActiveBrushProperty =
         DependencyProperty.Register(
             nameof(ActiveBrush), typeof(Brush), typeof(VolumeBarControl),
-            new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender, OnActiveBrushChanged));
 
     public static readonly DependencyProperty InactiveBrushProperty =
         DependencyProperty.Register(
@@ -36,6 +36,25 @@ public sealed class VolumeBarControl : FrameworkElement
 
     private bool _isDragging;
     private int _hoverIndex = -1;
+    private SolidColorBrush? _hoverPreviewBrush;
+
+    private static void OnActiveBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is VolumeBarControl vbc)
+        {
+            vbc.RebuildHoverBrush();
+        }
+    }
+
+    private void RebuildHoverBrush()
+    {
+        var color = ActiveBrush is SolidColorBrush scb
+            ? Color.FromArgb(145, scb.Color.R, scb.Color.G, scb.Color.B)
+            : Color.FromArgb(145, 200, 200, 210);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        _hoverPreviewBrush = brush;
+    }
 
     public double Volume
     {
@@ -66,6 +85,7 @@ public sealed class VolumeBarControl : FrameworkElement
         Cursor = Cursors.Hand;
         SnapsToDevicePixels = true;
         ToolTip = "Volume (scroll or drag)";
+        RebuildHoverBrush();
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -97,15 +117,9 @@ public sealed class VolumeBarControl : FrameworkElement
             {
                 brush = ActiveBrush;
             }
-            else if (hovered)
+            else if (hovered && _hoverPreviewBrush is not null)
             {
-                var previewBrush = new SolidColorBrush(Color.FromArgb(145, 200, 200, 210));
-                if (ActiveBrush is SolidColorBrush scb)
-                {
-                    previewBrush.Color = Color.FromArgb(145, scb.Color.R, scb.Color.G, scb.Color.B);
-                }
-                previewBrush.Freeze();
-                brush = previewBrush;
+                brush = _hoverPreviewBrush;
             }
             else
             {

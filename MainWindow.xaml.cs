@@ -42,6 +42,8 @@ public partial class MainWindow : Window
     private TimeSpan _lastPositionUpdate;
     private TimeSpan _seekCooldownUntil;
     private double _lastFrameSeconds;
+    private double _repeatAngle;
+    private bool _lastVisualPlaying;
     private CancellationTokenSource? _scanCts;
     private readonly string[] _startupArgs;
 
@@ -260,7 +262,7 @@ public partial class MainWindow : Window
         UpdateToggleButtonHighlight(ShuffleBtn, _settings.ShuffleEnabled);
         ShuffleBtn.ToolTip = _settings.ShuffleEnabled ? "Shuffle: On (S)" : "Shuffle: Off (S)";
         UpdateRepeatUI();
-        UpdatePlayPauseIcons();
+        UpdatePlayPauseIcons(animate: false);
         UpdateTitleBadge();
         SettingsView.BindSettings(_settings, _activeLibraryFolder);
     }
@@ -327,13 +329,26 @@ public partial class MainWindow : Window
         EmptyLibraryOverlay.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void UpdatePlayPauseIcons()
+    private void UpdatePlayPauseIcons(bool animate = true)
     {
         bool playing = _audio.IsPlaying;
+        bool changed = playing != _lastVisualPlaying;
+        _lastVisualPlaying = playing;
+
         PlayIcon.Visibility = playing ? Visibility.Collapsed : Visibility.Visible;
         PauseIcon.Visibility = playing ? Visibility.Visible : Visibility.Collapsed;
         PlayPauseBtn.ToolTip = playing ? "Pause (Space)" : "Play (Space)";
         _mediaKeys.UpdatePlaybackState(playing, _currentTrack is not null);
+
+        if (animate && changed)
+        {
+            var incoming = playing ? PauseIcon : PlayIcon;
+            var scale = playing ? PauseIconScale : PlayIconScale;
+            var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.65 };
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.68, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = spring });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.68, 1.0, TimeSpan.FromMilliseconds(220)) { EasingFunction = spring });
+            incoming.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(140)));
+        }
     }
 
     private void UpdateVolumeUI()
@@ -391,6 +406,7 @@ public partial class MainWindow : Window
         _activeView = target;
         UpdateToolbarActiveStates();
         UpdateEmptyState();
+        UpdateRenderLoopState();
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var dur = TimeSpan.FromMilliseconds(170);
@@ -602,6 +618,7 @@ public partial class MainWindow : Window
         }
 
         UpdatePlayPauseIcons();
+        UpdateRenderLoopState();
         SaveSettings();
     }
 
@@ -627,12 +644,14 @@ public partial class MainWindow : Window
 
         _audio.Play();
         UpdatePlayPauseIcons();
+        UpdateRenderLoopState();
     }
 
     private void PausePlayback()
     {
         _audio.Pause();
         UpdatePlayPauseIcons();
+        UpdateRenderLoopState();
     }
 
     private void TogglePlayPause()
@@ -764,10 +783,13 @@ public partial class MainWindow : Window
         ShowToast($"{prefix} · {TrackItem.FormatTime(target)}", 0.9);
     }
 
-    // Native refresh-rate visualizer render loop (paused when minimized/hidden).
+    // Native refresh-rate visualizer render loop (0% CPU when paused, minimized, or in Settings).
     private void UpdateRenderLoopState()
     {
-        bool shouldRun = IsVisible && WindowState != WindowState.Minimized;
+        bool viewShowsViz = IsVisible && WindowState != WindowState.Minimized && _activeView != ActiveView.Settings;
+        _audio.SetVisualizerActive(viewShowsViz);
+
+        bool shouldRun = viewShowsViz && (_audio.IsPlaying || !_analyzer.IsSettled);
         if (shouldRun && !_isRenderingHooked)
         {
             _lastFrameSeconds = _frameClock.Elapsed.TotalSeconds;
@@ -797,6 +819,13 @@ public partial class MainWindow : Window
         if (_activeView != ActiveView.Settings)
         {
             Visualizer.UpdateFrame(_analyzer.Bars, _analyzer.GhostBars, _analyzer.BarCount, _settings.ShowGhostBars);
+        }
+
+        if (!playing && _analyzer.IsSettled && _isRenderingHooked)
+        {
+            CompositionTarget.Rendering -= OnRenderTick;
+            _isRenderingHooked = false;
+            return;
         }
 
         // Lightweight throttled position/time readout update (~5 Hz).
@@ -970,15 +999,58 @@ public partial class MainWindow : Window
     private void OnOpenSettingsClick(object sender, RoutedEventArgs e)
         => SwitchView(_activeView == ActiveView.Settings ? ActiveView.Player : ActiveView.Settings);
 
+    private void OnSettingsBtnMouseEnter(object sender, MouseEventArgs e)
+    {
+        SettingsGearRotate.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(45.0, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.45 }
+            });
+    }
+
+    private void OnSettingsBtnMouseLeave(object sender, MouseEventArgs e)
+    {
+        SettingsGearRotate.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(240))
+            {
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }
+            });
+    }
+
+    private static void AnimateNudge(TranslateTransform transform, double offset)
+    {
+        var anim = new DoubleAnimationUsingKeyFrames();
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(offset, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(65)),
+            new CubicEase { EasingMode = EasingMode.EaseOut }));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(295)),
+            new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.7 }));
+        transform.BeginAnimation(TranslateTransform.XProperty, anim);
+    }
+
     private void OnPlayPauseClick(object sender, RoutedEventArgs e) => TogglePlayPause();
-    private void OnNextClick(object sender, RoutedEventArgs e) => PlayNextTrack();
-    private void OnPreviousClick(object sender, RoutedEventArgs e) => PlayPreviousTrack();
+    private void OnNextClick(object sender, RoutedEventArgs e)
+    {
+        AnimateNudge(NextIconShift, 4.0);
+        PlayNextTrack();
+    }
+    private void OnPreviousClick(object sender, RoutedEventArgs e)
+    {
+        AnimateNudge(PrevIconShift, -4.0);
+        PlayPreviousTrack();
+    }
 
     private void OnShuffleClick(object sender, RoutedEventArgs e)
     {
         _settings.ShuffleEnabled = !_settings.ShuffleEnabled;
         UpdateToggleButtonHighlight(ShuffleBtn, _settings.ShuffleEnabled);
         ShuffleBtn.ToolTip = _settings.ShuffleEnabled ? "Shuffle: On (S)" : "Shuffle: Off (S)";
+
+        var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.72 };
+        ShuffleIconScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.78, 1.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = spring });
+        ShuffleIconScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.78, 1.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = spring });
+
         ShowToast(_settings.ShuffleEnabled ? "Shuffle: On" : "Shuffle: Off");
         SaveSettings();
     }
@@ -992,6 +1064,15 @@ public partial class MainWindow : Window
             _ => RepeatMode.Off
         };
         UpdateRepeatUI();
+
+        _repeatAngle += 180.0;
+        RepeatIconRotate.BeginAnimation(
+            RotateTransform.AngleProperty,
+            new DoubleAnimation(_repeatAngle, TimeSpan.FromMilliseconds(300))
+            {
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.45 }
+            });
+
         ShowToast(_settings.Repeat switch
         {
             RepeatMode.All => "Repeat: All",
@@ -1159,8 +1240,17 @@ public partial class MainWindow : Window
             _isRenderingHooked = false;
         }
 
+        // Hide immediately so the window disappears in <10ms while audio/COM tears down off-thread.
+        Hide();
         SaveSettings();
-        _mediaKeys.Dispose();
-        _audio.Dispose();
+
+        var audio = _audio;
+        var mediaKeys = _mediaKeys;
+        audio.Pause();
+        Task.Run(() =>
+        {
+            try { mediaKeys.Dispose(); } catch { }
+            try { audio.Dispose(); } catch { }
+        });
     }
 }

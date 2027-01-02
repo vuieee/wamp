@@ -134,15 +134,15 @@ public sealed class FluentToggleSwitch : Control
         }
 
         double targetX = IsOn ? 20.0 : 0.0;
-        double targetScale = _isPressed ? 0.90 : (IsMouseOver ? 1.08 : 1.0);
+        double targetScale = _isPressed ? 0.90 : (IsMouseOver ? 1.10 : 1.0);
 
         if (_thumbTranslate is not null)
         {
             if (animate)
             {
-                var anim = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(160))
+                var anim = new DoubleAnimation(targetX, TimeSpan.FromMilliseconds(200))
                 {
-                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                    EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.35 }
                 };
                 _thumbTranslate.BeginAnimation(TranslateTransform.XProperty, anim);
             }
@@ -157,8 +157,8 @@ public sealed class FluentToggleSwitch : Control
         {
             if (animate)
             {
-                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-                var sAnim = new DoubleAnimation(targetScale, TimeSpan.FromMilliseconds(120)) { EasingFunction = ease };
+                var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.50 };
+                var sAnim = new DoubleAnimation(targetScale, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease };
                 _thumbScale.BeginAnimation(ScaleTransform.ScaleXProperty, sAnim);
                 _thumbScale.BeginAnimation(ScaleTransform.ScaleYProperty, sAnim);
             }

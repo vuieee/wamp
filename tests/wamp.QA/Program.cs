@@ -302,5 +302,24 @@ internal static class Program
         var toggle = new FluentToggleSwitch();
         Assert(toggle.ApplyTemplate(), "FluentToggleSwitch.ApplyTemplate() returned false");
         toggle.IsOn = true;
+
+        // Verify every custom animated button style resolves and applies its template cleanly.
+        string[] buttonStyles =
+        [
+            "IconButtonStyle",
+            "ToolbarSquareButtonStyle",
+            "PlayPauseButtonStyle",
+            "CaptionButtonStyle",
+            "CaptionCloseButtonStyle",
+            "WampActionButtonStyle",
+            "LinkButtonStyle"
+        ];
+        foreach (string key in buttonStyles)
+        {
+            var style = controls[key] as Style;
+            Assert(style is not null, $"Missing button style: {key}");
+            var btn = new System.Windows.Controls.Button { Style = style };
+            Assert(btn.ApplyTemplate(), $"ApplyTemplate() failed for {key}");
+        }
     }
 }
